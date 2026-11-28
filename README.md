@@ -15,9 +15,9 @@
 
 ## 在线玩
 
-GitHub Pages：`https://<用户名>.github.io/changming/`
+**https://liyibai0616.github.io/changming/**
 
-如果 Pages 还没开，本地双击也能玩，见下。
+手机可直接打开，建议竖屏 + 耳机。本地双击也能玩，见下。
 
 ## 怎么打开
 
@@ -76,6 +76,7 @@ changming/
 3. 等 1 分钟左右，访问 `https://<用户名>.github.io/changming/`
 
 所有资源都是相对路径（`img/xxx.jpg`、`js/xxx.js`），挂在子路径下也能正常工作。
+当前已按此方式开启 Pages。
 
 ## 说明
 
