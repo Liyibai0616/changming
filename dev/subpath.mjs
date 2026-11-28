@@ -1,0 +1,16 @@
+import { launch, CDP } from './cdp.mjs';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+launch({ width: 1440, height: 900 });
+const c = await CDP.connect();
+const errors = [];
+c.on('Runtime.exceptionThrown', e => errors.push(e.exceptionDetails?.exception?.description || e.exceptionDetails?.text));
+await c.goto('http://127.0.0.1:8932/changming/index.html', 1800);
+console.log('title', await c.eval('document.title'));
+console.log('view len', await c.eval(`document.querySelector('#view').innerHTML.length`));
+console.log('img natural', await c.eval(`(()=>{const i=document.querySelector('#view img');return i?i.naturalWidth:-1})()`));
+await c.eval(`location.hash='#/shop'`); await wait(2800);
+const big = await c.eval(`(()=>{const i=document.querySelector('#view img');return i?i.naturalWidth:-1})()`);
+console.log('shop lv', await c.eval('S.lv'), 'img', big);
+console.log('css loaded', await c.eval(`getComputedStyle(document.body).backgroundColor`));
+console.log('ERR', JSON.stringify(errors));
+process.exit(0);

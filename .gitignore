@@ -1,0 +1,6 @@
+# 自动化走查用的 Chrome profile、临时截图与调试产物
+dev/cdp/
+dev/shots/
+*.zip
+.DS_Store
+Thumbs.db

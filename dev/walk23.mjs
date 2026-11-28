@@ -1,0 +1,22 @@
+import { launch, CDP } from './cdp.mjs';
+const BASE = 'http://127.0.0.1:8931/index.html';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+launch({ width: 430, height: 900 });
+const c = await CDP.connect();
+const errors = [];
+c.on('Runtime.exceptionThrown', e => errors.push(e.exceptionDetails?.exception?.description || e.exceptionDetails?.text));
+await c.goto(BASE, 900);
+await c.eval(`localStorage.clear()`);
+await c.send('Page.reload', { ignoreCache: true });
+await wait(1500);
+await c.eval(`(()=>{S.lv=2;S.acts=5;S.actsAt=5;S.start=Date.now()-3000;S.clues=['rule','seat'];save();applyLv();location.hash='#/seats';route();return 1})()`);
+await wait(600);
+// 直接调用，不点击
+await c.eval(`startBooking()`);
+await wait(600);
+console.log('lv', await c.eval('S.lv'));
+console.log('modal len', await c.eval(`document.querySelector('#modal').innerHTML.length`));
+console.log('h4', await c.eval(`document.querySelector('#modal h4')?.textContent`));
+console.log('q', await c.eval(`document.querySelector('#modal .q')?.textContent`));
+console.log('ERR', JSON.stringify(errors));
+process.exit(0);

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f4f1">
+<title>长明自习室 · 24小时无人值守</title>
+<meta name="description" content="长明自习室，24小时无人值守，扫码选座，随时开始。">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<meta property="og:title" content="长明自习室 · 24小时无人值守">
+<meta property="og:description" content="24 小时无人自习室，9.9 元通宵。17 号座的台灯永远关不掉。">
+<meta property="og:image" content="screenshots/01-home.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="stage">
+  <div id="app">
+    <div class="statusbar">
+      <span id="sbTime">23:00</span>
+      <span class="sb-right"><i class="sig"></i><i class="wifi"></i><i class="bat"></i></span>
+    </div>
+
+    <header class="topbar" id="topbar"></header>
+
+    <main id="view"></main>
+
+    <nav class="tabbar" id="tabbar">
+      <a data-tab="home" href="#/"><span class="ico">◉</span><span>首页</span></a>
+      <a data-tab="seats" href="#/seats"><span class="ico">▦</span><span>选座</span></a>
+      <a data-tab="cctv" href="#/cctv"><span class="ico">▣</span><span>监控</span></a>
+      <a data-tab="me" href="#/me"><span class="ico">☺</span><span>我的</span></a>
+    </nav>
+  </div>
+</div>
+
+<!-- 空闲鬼影 -->
+<div id="lurker"><img src="img/corridor_b.jpg" alt=""></div>
+
+<!-- 通用弹窗 -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal" id="modal"></div>
+</div>
+
+<!-- VR 全屏层 -->
+<div id="vr"></div>
+
+<!-- 闪屏 / 抖动层 -->
+<div id="fx"><div class="flash"></div></div>
+
+<script src="js/audio.js"></script>
+<script src="js/data.js"></script>
+<script src="js/state.js"></script>
+<script src="js/app.js"></script>
+<script src="js/vr.js"></script>
+<script src="js/ending.js"></script>
+</body>
+</html>
