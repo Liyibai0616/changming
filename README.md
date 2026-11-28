@@ -82,7 +82,7 @@ changming/
 │  ├─ day2.js     续章：17 号座之后的第二天
 │  ├─ vr.js       四幕沉浸场景
 │  └─ ending.js   结局、分享、打赏
-├─ img/           16 张场景图（JPG，约 2.4 MB）
+├─ img/           16 张场景图 + 1 个图标（约 2.4 MB）
 ├─ screenshots/   README 用图（约 0.7 MB）
 └─ dev/           自动化走查脚本（CDP 驱动 Chrome，可删）
 ```
