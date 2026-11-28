@@ -32,7 +32,10 @@ function fresh() {
     otherViews: 0,
     cctvSeen: 0,
     agentNudged: false,
-    muted: false
+    muted: false,
+    notebook: 0,
+    day2: false,
+    day2Choice: ''
   };
 }
 
@@ -85,7 +88,8 @@ const CLUES = {
   cctv: { n: '监控', d: '监控画面里，B 区坐满了人。' },
   missing: { n: '寻人启事', d: '陈默，24 岁，最后一次出现在文昌路 44 号。' },
   chat: { n: '客服', d: '客服说：他还坐着。' },
-  rule: { n: '入座须知', d: '「23:00 后请勿离开座位。」' }
+  rule: { n: '入座须知', d: '「23:00 后请勿离开座位。」' },
+  notebook: { n: '笔记本', d: '17 号桌板底下的本子，最后一页换了一只手在写。' }
 };
 function addClue(k) {
   if (!k || S.clues.includes(k)) return false;

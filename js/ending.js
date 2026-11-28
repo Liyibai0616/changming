@@ -165,6 +165,10 @@ function finishEnding() {
   S.dialogs = 0;
   S.booked = false;
   S.seat = '';
+  /* 又走完一次结局 → 第二天重新开始 */
+  S.day2 = false;
+  S.day2Choice = '';
+  if (typeof D2 !== 'undefined') D2.stage = 0;
   save();
 
   document.title = DATA.titleNormal;

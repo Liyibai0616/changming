@@ -105,6 +105,8 @@ function viewHome() {
       <i>📢</i><div>平台提醒：网传「长明自习室有自习者长期未离座」为不实信息，该店已通过 24 小时监控自查，一切正常。</div>
     </div>
 
+    ${day2EntryHTML()}
+
     <div class="hotrow">
       <a class="hotcard" href="#/shop"><b>通宵自习</b><span>9.9 元起</span></a>
       <a class="hotcard" href="#/seats"><b>余位查询</b><span>${bad ? '0 座' : '1 座'}</span></a>
@@ -324,6 +326,9 @@ function viewSeats() {
           ? '系统显示该座位<b class="creep">正在使用中</b>，但所有监控画面里都没有人。<br>台灯功率：<b>无法关闭</b>。'
           : '该座位台灯故障，已报修。预计 2026 年 1 月恢复。<br>如需入座，请联系管理员。'}
       </div>
+      <a class="card-bd" href="#/notebook" style="display:block;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink2);text-decoration:none">
+        📓 桌板夹层里有本摊开的本子<span style="float:right;color:var(--ink3)">陈默的笔记本 ›</span>
+      </a>
     </div>
     <div class="dock" style="position:static;margin-top:14px">
       <a class="btn ghost" href="#/shop">查看店铺</a>
@@ -384,7 +389,9 @@ function viewMe() {
       <a href="#/chat"><span class="ico">💬</span>联系客服<span class="rhs">${bad ? '1 条新消息' : '在线'} ›</span></a>
       <a href="#/rules"><span class="ico">📄</span>入座须知<span class="rhs">6 条 ›</span></a>
       <a href="#/cctv"><span class="ico">▣</span>实时监控<span class="rhs">3 路 ›</span></a>
-      <button data-clues><span class="ico">🔍</span>线索<span class="rhs">${S.clues.length} / 7 ›</span></button>
+      <a href="#/notebook"><span class="ico">📓</span>陈默的笔记本<span class="rhs">${S.clues.includes('notebook') ? '已读完' : (S.notebook ? S.notebook + ' / 10' : '未拆封')} ›</span></a>
+      ${S.ended ? `<a href="#/day2"><span class="ico">🌅</span>第二天<span class="rhs">${S.day2 ? (S.day2Choice === 'on' ? '留下的那晚' : '离开的那天') : '06:41'} ›</span></a>` : ''}
+      <button data-clues><span class="ico">🔍</span>线索<span class="rhs">${S.clues.length} / ${Object.keys(CLUES).length} ›</span></button>
       <button data-mute><span class="ico">${SFX.isMuted() ? '🔇' : '🔊'}</span>声音<span class="rhs">${SFX.isMuted() ? '已关闭' : '开启'} ›</span></button>
       <button data-clear><span class="ico">🗑</span>清除浏览记录<span class="rhs">›</span></button>
     </div>
@@ -587,6 +594,7 @@ function showClues() {
       }).join('')}
     </div>
     <p style="font-size:11px;color:var(--ink3);margin-top:14px">收集到 2 条线索后，店铺信息会发生变化。</p>
+    ${S.clues.includes('notebook') ? `<p style="font-size:11.5px;color:var(--ink2);margin-top:6px">笔记本第 10 页的字迹不是陈默的。<a href="#/notebook" data-nb style="color:var(--brand)">再去翻一遍 ›</a></p>` : ''}
   `);
 }
 
@@ -600,12 +608,16 @@ const ROUTES = {
   '#/cctv': { v: viewCctv, tab: 'cctv' },
   '#/me': { v: viewMe, tab: 'me' },
   '#/rules': { v: viewRules, tab: 'me' },
-  '#/chat': { v: viewChat, tab: 'me' }
+  '#/chat': { v: viewChat, tab: 'me' },
+  '#/notebook': { v: viewNotebook, tab: 'seats' },
+  '#/day2': { v: viewDay2, tab: 'home' }
 };
 
 function route() {
   let h = location.hash || '#/';
   if (!ROUTES[h]) h = '#/';
+  /* 第二天是结局之后才存在的东西，没走到结局就不该有这一页 */
+  if (h === '#/day2' && !S.ended) { location.replace('#/'); return; }
   /* 异化后：首页已经不存在了，任何指向首页的导航都会被拉回店里 */
   if (S.lv >= 3 && S.lv < 5 && h === '#/') {
     if (!R.forcedNav) {
@@ -616,6 +628,8 @@ function route() {
     }
   }
   currentRoute = h;
+  /* 支线页面是安静的，捡漏卡不跟着进去 */
+  if ((h === '#/day2' || h === '#/notebook') && floatEl) { floatEl.remove(); floatEl = null; }
   const r = ROUTES[h];
   $('#view').innerHTML = r.v();
   updateChrome();
@@ -694,9 +708,12 @@ function bindRoute(h) {
         <h4>B 区 17 号</h4>
         <p>系统状态：<b>故障（灯具无法关闭）</b><br>实际状态：<b class="creep">使用中</b></p>
         <p style="font-size:12px;color:var(--ink3)">如果你坐下，他会把位子让给你。你坐下之后，也要让给下一个人。</p>
+        <a class="opt" href="#/notebook" data-nb style="display:block;margin-bottom:10px">📓 桌板底下压着一本摊开的本子 ›</a>
         <div class="mbtns"><button class="mbtn" data-close>再想想</button><button class="mbtn primary" data-booknow>就坐这里</button></div>`);
       const bb = $('#modal [data-booknow]');
       if (bb) bb.onclick = () => { closeModal(); startBooking(); };
+      const nb = $('#modal [data-nb]');
+      if (nb) nb.onclick = () => { closeModal(); };
       addClue('seat'); checkLv();
       return;
     }
@@ -718,6 +735,7 @@ function bindRoute(h) {
   $$('[data-vr]').forEach(b => b.onclick = enterVR);
 
   $$('[data-clues]').forEach(b => b.onclick = showClues);
+  $$('[data-nb]').forEach(b => b.addEventListener('click', closeModal));
   $$('[data-clear]').forEach(b => b.onclick = () => {
     if (confirm('确定清除本机浏览记录？（座位信息将一并丢失）')) {
       resetAll();
@@ -727,6 +745,8 @@ function bindRoute(h) {
   });
 
   if (h === '#/chat') bindChat();
+  if (h === '#/notebook') bindNotebook();
+  if (h === '#/day2') bindDay2();
   if (h === '#/cctv' && S.lv >= 2 && !S.clues.includes('cctv')) { /* 需点两次 */ }
 
   /* 停在详情页 → 直接进入 lv2 */
