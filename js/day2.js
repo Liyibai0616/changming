@@ -16,7 +16,7 @@ function viewDay2() {
   if (st === 0) {
     return `
     <div class="d2">
-      <div class="d2-cover"><img src="img/morning.jpg" alt=""><div class="d2-tag">${d.time}</div></div>
+      <div class="d2-cover"><img src="${IMG('morning')}" alt="" decoding="async"><div class="d2-tag">${d.time}</div></div>
       <div class="d2-in">
         <div class="d2-kicker">第 二 天</div>
         <h1>你昨晚坐在 17 号。</h1>
@@ -31,7 +31,7 @@ function viewDay2() {
   if (st === 1) {
     return `
     <div class="d2">
-      <div class="d2-cover"><img src="img/notebook.jpg" alt=""><div class="d2-tag">桌上</div></div>
+      <div class="d2-cover"><img src="${IMG('notebook')}" alt="" decoding="async"><div class="d2-tag">桌上</div></div>
       <div class="d2-in">
         <div class="d2-kicker">陈默的笔记本</div>
         <h1>本子摊开着。</h1>
@@ -47,7 +47,7 @@ function viewDay2() {
   if (st === 2) {
     return `
     <div class="d2">
-      <div class="d2-cover slim"><img src="img/morning.jpg" alt=""><div class="d2-tag">06:52</div></div>
+      <div class="d2-cover slim"><img src="${IMG('morning')}" alt="" decoding="async"><div class="d2-tag">06:52</div></div>
       <div class="d2-in" style="padding-top:14px">
         <div class="d2-kicker">天 亮 了</div>
         <h1>走廊里有人在拖地。</h1>
@@ -68,7 +68,7 @@ function viewDay2() {
 
   return `
   <div class="d2">
-    <div class="d2-cover"><img src="img/${off ? 'desk' : 'booth'}.jpg" alt=""><div class="d2-tag">${off ? '07:03' : '23:00'}</div></div>
+    <div class="d2-cover"><img src="${IMG(off ? 'desk' : 'booth')}" alt="" decoding="async"><div class="d2-tag">${off ? '07:03' : '23:00'}</div></div>
     <div class="d2-in">
       <div class="d2-kicker">${off ? '离 开' : '留 下'}</div>
       <h1>${head}</h1>
@@ -83,6 +83,7 @@ function viewDay2() {
 }
 
 function bindDay2() {
+  preload(['notebook', 'morning', 'desk', 'booth']);
   const nx = $('#d2Next');
   if (nx) nx.onclick = () => {
     SFX.tap();

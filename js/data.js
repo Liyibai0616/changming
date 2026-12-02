@@ -1,5 +1,21 @@
 /* 长明自习室 · 静态内容 */
 
+/* 图片路径统一从这里出：全图 / 缩略图 / 预加载 */
+const IMG = n => `img/${n}.webp`;
+const THUMB = n => `img/t/${n}.webp`;
+const preloaded = {};
+function preload(names) {
+  return Promise.all([].concat(names).map(n => {
+    if (preloaded[n]) return preloaded[n];
+    const im = new Image();
+    im.decoding = 'async';
+    im.src = IMG(n);
+    return (preloaded[n] = (im.decode ? im.decode() : new Promise(r => { im.onload = r; })).catch(() => {}));
+  }));
+}
+/* 异化后（lv2+）相册换成另一组照片 */
+const PICS_BAD = ['hall_night', 'desk', 'booth', 'corridor_b', 'hall_sitting'];
+
 const DATA = {
   siteName: '长明自习室',
   slogan: '24小时无人值守 · 扫码入座',

@@ -17,6 +17,7 @@
 
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
 body{
   background:#dfddd7;
   color:var(--ink);
@@ -28,15 +29,20 @@ body{
 a{color:inherit;text-decoration:none}
 img{display:block;max-width:100%}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button,a,[role="button"]{touch-action:manipulation}
+[role="button"]{cursor:pointer}
+/* 键盘导航时才出现焦点框，鼠标/触摸不受影响 */
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.detail-cover img:focus-visible,.shop .cover img:focus-visible{outline-offset:-3px}
 
 /* 手机外框（桌面端居中） */
 .stage{
-  min-height:100vh;
+  min-height:100vh;min-height:100dvh;
   display:flex;justify-content:center;align-items:flex-start;
 }
 #app{
   position:relative;
-  width:100%;max-width:430px;min-height:100vh;
+  width:100%;max-width:430px;min-height:100vh;min-height:100dvh;
   background:var(--bg);
   padding-bottom:calc(62px + var(--safe-b));
   overflow:hidden;
@@ -63,7 +69,6 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
   background:var(--bg);
   padding:6px 16px 10px;
   display:flex;align-items:center;gap:10px;
-  backdrop-filter:blur(8px);
 }
 .topbar.hide{display:none}
 .brandmini{display:flex;flex-direction:column;line-height:1.15}
@@ -231,7 +236,7 @@ main{padding:0 0 18px;min-height:60vh}
 .morerev{display:block;width:100%;text-align:center;padding:10px;font-size:12.5px;color:var(--brand);background:#f8faf9;border-radius:9px;margin-top:6px;font-weight:600}
 
 /* 客服聊天 */
-.chat{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);margin:0 14px;overflow:hidden;display:flex;flex-direction:column;height:60vh}
+.chat{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);margin:0 14px;overflow:hidden;display:flex;flex-direction:column;height:60vh;height:60dvh}
 .chat-hd{padding:11px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600}
 .chat-hd .dot{width:7px;height:7px;border-radius:50%;background:#37b26b}
 .chat-bd{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f7f8f6}
@@ -314,7 +319,7 @@ main{padding:0 0 18px;min-height:60vh}
 
 .picstrip{display:flex;gap:6px;overflow-x:auto;padding:0 16px 14px;scrollbar-width:none}
 .picstrip::-webkit-scrollbar{display:none}
-.picstrip img{flex:0 0 auto;width:86px;height:62px;object-fit:cover;border-radius:7px;opacity:.85}
+.picstrip img{flex:0 0 auto;width:86px;height:62px;object-fit:cover;border-radius:7px;opacity:.85;cursor:pointer}
 .picstrip img:active{opacity:1}
 
 /* 寻人启事 */
@@ -343,7 +348,8 @@ main{padding:0 0 18px;min-height:60vh}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .modal{
   background:#fff;border-radius:16px;width:100%;max-width:340px;
-  max-height:82vh;overflow-y:auto;padding:20px 18px 16px;
+  max-height:82vh;max-height:82dvh;overflow-y:auto;overscroll-behavior:contain;padding:20px 18px 16px;
+  outline:none;
   animation:pop .26s cubic-bezier(.2,1.2,.4,1);
   position:relative;
 }
@@ -434,7 +440,7 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 .creep{color:#7a4a3a}
 
 /* VR 层 */
-#vr{position:fixed;inset:0;z-index:600;background:#050807;display:none;overflow:hidden}
+#vr{position:fixed;inset:0;z-index:600;background:#050807;display:none;overflow:hidden;touch-action:none;overscroll-behavior:contain}
 #vr.on{display:block}
 .vr-scene{position:absolute;inset:0;opacity:0;transition:opacity 1.1s;background:#050807}
 .vr-scene.on{opacity:1}
@@ -444,7 +450,7 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 .vr-vig{position:absolute;inset:0;pointer-events:none;
   background:radial-gradient(ellipse at center,transparent 28%,rgba(0,0,0,.92) 100%)}
 .vr-torch{position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(circle 230px at 50% 50%,rgba(255,252,242,0) 0%,rgba(255,252,242,0) 14%,rgba(4,6,5,.40) 40%,rgba(2,3,2,.88) 66%,rgba(0,0,0,.99) 92%)}
+  background:radial-gradient(circle 230px at var(--tx,50%) var(--ty,50%),rgba(255,252,242,0) 0%,rgba(255,252,242,0) 14%,rgba(4,6,5,.40) 40%,rgba(2,3,2,.88) 66%,rgba(0,0,0,.99) 92%)}
 .vr-cap{
   position:absolute;left:0;right:0;bottom:14%;text-align:center;color:#e8eee9;
   font-size:15px;letter-spacing:2px;text-shadow:0 2px 12px #000,0 0 30px #000;
@@ -456,8 +462,9 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
   padding:13px 26px;border:1px solid rgba(220,235,225,.55);border-radius:30px;
   color:#e6efe8;font-size:14px;letter-spacing:3px;background:rgba(0,0,0,.28);
   backdrop-filter:blur(4px);opacity:0;transition:opacity 1.4s;animation:hotPulse 2.4s infinite;
+  pointer-events:none;
 }
-.vr-hot.on{opacity:1}
+.vr-hot.on{opacity:1;pointer-events:auto}
 @keyframes hotPulse{0%,100%{box-shadow:0 0 0 0 rgba(230,240,232,.18)}50%{box-shadow:0 0 0 14px rgba(230,240,232,0)}}
 .vr-load{
   position:absolute;inset:0;background:#050807;color:#cfd8d2;display:flex;
@@ -469,9 +476,9 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 .vr-load .sub{font-size:11.5px;color:#7d8a83;letter-spacing:1px}
 .vr-load .enter{
   margin-top:8px;padding:11px 30px;border:1px solid rgba(200,220,210,.4);border-radius:28px;
-  color:#dfe8e2;font-size:13px;letter-spacing:3px;opacity:0;transition:.6s;
+  color:#dfe8e2;font-size:13px;letter-spacing:3px;opacity:0;transition:.6s;pointer-events:none;
 }
-.vr-load .enter.on{opacity:1}
+.vr-load .enter.on{opacity:1;pointer-events:auto}
 .vr-shot{position:absolute;inset:0;z-index:20;opacity:0;pointer-events:none}
 .vr-shot.on{opacity:1}
 .vr-shot img{width:100%;height:100%;object-fit:cover}
@@ -479,7 +486,7 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 
 /* 结局 */
 .end{
-  position:fixed;inset:0;z-index:700;background:#0b0907;color:#c9bda8;overflow-y:auto;
+  position:fixed;inset:0;z-index:700;background:#0b0907;color:#c9bda8;overflow-y:auto;overscroll-behavior:contain;
   display:none;font-family:"Songti SC","STSong",serif;
 }
 .end.on{display:block;animation:fadeIn 1.4s}
@@ -501,6 +508,16 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 .contract .big{color:#cdbfa6}
 .contract .clause{margin-top:16px;padding-top:14px;border-top:1px solid #2a251e;font-size:12.5px;line-height:2;color:#a2957f}
 .contract .clause b{color:#bfae91;font-weight:400}
+/* 集齐线索才有的第五条：位置从一开始就占着，淡入时不会把下面的内容顶走 */
+.contract .clause .c5{opacity:0;transition:opacity 1.6s ease;color:#bfae91}
+.contract .clause .c5.on{opacity:1}
+.contract .hand{
+  margin:6px 0 0 18px;font-size:17px;line-height:1.9;color:#b0805a;font-weight:700;
+  font-family:"KaiTi","Kaiti SC","STKaiti","楷体",serif;transform:rotate(-1.6deg);transform-origin:left center;
+  min-height:2em;opacity:0;transition:opacity .4s;
+}
+.contract .hand.on{opacity:1}
+.contract .hand i{font-style:normal;font-size:13px;font-weight:400;color:#8c6644;margin-left:12px}
 .seal{
   margin:18px auto 0;width:104px;height:104px;border:2px solid #7a2b22;border-radius:50%;
   display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -564,6 +581,8 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 }
 .modal input.name:focus{border-color:var(--brand)}
 .qr{width:150px;margin:0 auto 10px;display:block;border-radius:10px}
+.modal .contract-img{width:100%;height:auto;display:block;border-radius:6px;margin:0 0 12px;background:#0b0907;-webkit-touch-callout:default;user-select:auto}
+.modal a.mbtn{display:block;text-decoration:none}
 .payrow{display:flex;gap:8px;margin-bottom:10px}
 .payrow .p{
   flex:1;text-align:center;padding:10px;border-radius:9px;border:1px solid var(--line);
@@ -573,6 +592,15 @@ body.bad .glitch::after{color:#3a7d8c;transform:translate(1.5px,1px);clip-path:i
 
 /* 包浆彩蛋 */
 .eggline{font-size:11px;color:var(--ink3);text-align:center;padding:4px 0 0}
+
+/* ---------- 系统设置了「减少动态效果」 ---------- */
+@media (prefers-reduced-motion:reduce){
+  .shake,.flicker{animation:none}
+  .marquee .track span{animation:none}
+  .seat.pulse,.vr-hot,.cctv .live i{animation:none}
+  .modal-mask.open,.modal,.floatcard{animation-duration:.01ms}
+  .d2-l,.d2-quote{animation-duration:.01ms;animation-delay:0s}
+}
 
 /* ================= 陈默的笔记本（支线） ================= */
 .nbwrap{padding:14px 14px 0}

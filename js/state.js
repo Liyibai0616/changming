@@ -95,5 +95,8 @@ function addClue(k) {
   if (!k || S.clues.includes(k)) return false;
   S.clues.push(k);
   save();
+  /* 集齐的那一刻，轻轻提醒一句——奖励在结局的协议上，别在这里说破 */
+  if (allClues()) setTimeout(() => toast('线索已集齐 · 结局时，请再看一遍协议'), 1900);
   return true;
 }
+const allClues = () => Object.keys(CLUES).every(k => S.clues.includes(k));

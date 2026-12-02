@@ -6,6 +6,8 @@
   let ctx = null, master = null, drone = null, droneGain = null;
   let unlocked = false;
   let muted = false;
+  let droneWanted = false;
+  let stepSide = 1;   /* 还没解锁音频时请求的嗡鸣，解锁后补上 */
 
   function init() {
     if (ctx) return ctx;
@@ -22,7 +24,20 @@
     if (unlocked) return;
     if (!init()) return;
     if (ctx.state === 'suspended') ctx.resume();
+    /* iOS Safari：在手势里播一个静音小缓冲，才算真正解锁 */
+    try {
+      const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
+      s.buffer = b; s.connect(ctx.destination); s.start(0);
+    } catch (e) {}
     unlocked = true;
+    if (droneWanted) SFX.droneOn();
+  }
+
+  /* 能不能发声：没解锁 / 静音 / 页面在后台，都直接跳过（后台页面里的定时器不会再攒一堆音效） */
+  function canPlay() {
+    if (!ctx || muted || document.hidden) return false;
+    if (ctx.state === 'suspended') ctx.resume();
+    return true;
   }
 
   /* ---------- 基础构件 ---------- */
@@ -34,8 +49,26 @@
     g.exponentialRampToValueAtTime(0.0001, t0 + a + d);
   }
 
-  function tone({ freq = 440, type = 'sine', dur = 0.3, peak = 0.2, at = 0, attack = 0.005, dest = null, detune = 0 }) {
-    if (!ctx || muted) return;
+  /* 声像：pan 取 -1（最左）~ 1（最右）。不支持 StereoPanner 的老浏览器会自动退回居中 */
+  function outlet(dest, pan) {
+    const out = dest || master;
+    if (pan == null || !ctx.createStereoPanner) return out;
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    p.connect(out);
+    return p;
+  }
+  const side = () => (Math.random() < 0.5 ? -1 : 1) * (0.55 + Math.random() * 0.4);
+
+  /* 震动：只在声音开着、系统没要求“减少动态效果”、设备支持时才震（iOS 不支持，静默跳过） */
+  const reduceMotion = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function buzz(pattern) {
+    if (muted || (reduceMotion && reduceMotion.matches) || document.hidden) return;
+    try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+  }
+
+  function tone({ freq = 440, type = 'sine', dur = 0.3, peak = 0.2, at = 0, attack = 0.005, dest = null, detune = 0, pan = null }) {
+    if (!canPlay()) return;
     const t0 = ctx.currentTime + at;
     const o = ctx.createOscillator();
     const g = ctx.createGain();
@@ -43,25 +76,30 @@
     o.frequency.setValueAtTime(freq, t0);
     o.detune.value = detune;
     env(g, t0, attack, dur, peak);
-    o.connect(g).connect(dest || master);
+    o.connect(g).connect(outlet(dest, pan));
     o.start(t0);
     o.stop(t0 + attack + dur + 0.05);
     return o;
   }
 
-  function noiseBuffer(sec) {
-    const n = Math.floor(ctx.sampleRate * sec);
-    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
-    const d = buf.getChannelData(0);
+  /* 白噪声只生成一次（3 秒），每次从随机位置截一段来用，
+     不再每个音效都现生成一整块随机数组 */
+  const NOISE_SEC = 3;
+  let noiseBuf = null;
+  function noiseBuffer() {
+    if (noiseBuf) return noiseBuf;
+    const n = Math.floor(ctx.sampleRate * NOISE_SEC);
+    noiseBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
-    return buf;
+    return noiseBuf;
   }
 
-  function noise({ dur = 0.2, peak = 0.15, at = 0, filter = 'lowpass', freq = 1200, q = 1, sweep = null }) {
-    if (!ctx || muted) return;
+  function noise({ dur = 0.2, peak = 0.15, at = 0, filter = 'lowpass', freq = 1200, q = 1, sweep = null, pan = null }) {
+    if (!canPlay()) return;
     const t0 = ctx.currentTime + at;
     const src = ctx.createBufferSource();
-    src.buffer = noiseBuffer(dur + 0.1);
+    src.buffer = noiseBuffer();
     const bq = ctx.createBiquadFilter();
     bq.type = filter;
     bq.frequency.setValueAtTime(freq, t0);
@@ -69,8 +107,8 @@
     if (sweep) bq.frequency.exponentialRampToValueAtTime(sweep, t0 + dur);
     const g = ctx.createGain();
     env(g, t0, 0.004, dur, peak);
-    src.connect(bq).connect(g).connect(master);
-    src.start(t0);
+    src.connect(bq).connect(g).connect(outlet(null, pan));
+    src.start(t0, Math.random() * Math.max(0, NOISE_SEC - dur - 0.2));
     src.stop(t0 + dur + 0.1);
   }
 
@@ -109,12 +147,14 @@
     },
     /* 门锁 */
     lock() {
+      buzz(28);
       noise({ dur: 0.04, peak: 0.2, filter: 'bandpass', freq: 900, q: 4 });
       tone({ freq: 70, type: 'square', dur: 0.1, peak: 0.1, at: 0.02 });
     },
     /* 敲门 */
     knock(n) {
       n = n || 2;
+      buzz(n === 1 ? 40 : [40, 220, 40]);
       for (let i = 0; i < n; i++) {
         const at = i * 0.26;
         noise({ dur: 0.07, peak: 0.28, filter: 'lowpass', freq: 420, at });
@@ -122,9 +162,18 @@
       }
     },
     /* 脚步 */
-    step() {
-      noise({ dur: 0.08, peak: 0.16, filter: 'lowpass', freq: 300 });
-      tone({ freq: 55, type: 'sine', dur: 0.1, peak: 0.07 });
+    step(pan) {
+      /* 脚步左右交替，像有人从身边走过去 */
+      if (pan == null) { stepSide = -stepSide; pan = stepSide * 0.35; }
+      noise({ dur: 0.08, peak: 0.16, filter: 'lowpass', freq: 300, pan });
+      tone({ freq: 55, type: 'sine', dur: 0.1, peak: 0.07, pan });
+    },
+    /* 翻书声：入座须知第 5 条写的就是它——“若听见身后有人翻书，请不要回头” */
+    pageTurn(pan) {
+      if (pan == null) pan = side();
+      noise({ dur: 0.22, peak: 0.07, filter: 'bandpass', freq: 3600, q: 0.7, sweep: 1800, pan });
+      noise({ dur: 0.34, peak: 0.05, filter: 'bandpass', freq: 5200, q: 0.9, sweep: 2600, at: 0.12, pan });
+      noise({ dur: 0.05, peak: 0.06, filter: 'lowpass', freq: 700, at: 0.42, pan });   /* 纸落回桌面 */
     },
     /* 笔尖划纸 */
     scratch() {
@@ -132,6 +181,7 @@
     },
     /* 低频嗡鸣 */
     droneOn() {
+      droneWanted = true;
       if (!ctx || muted || drone) return;
       drone = ctx.createOscillator();
       droneGain = ctx.createGain();
@@ -146,6 +196,7 @@
       droneGain.gain.linearRampToValueAtTime(0.055, ctx.currentTime + 4);
     },
     droneOff() {
+      droneWanted = false;
       if (!drone) return;
       const d = drone, g = droneGain;
       g.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 1.5);
@@ -155,6 +206,9 @@
     /* 心跳 */
     heartbeat(times) {
       times = times || 3;
+      const hb = [];
+      for (let i = 0; i < times; i++) hb.push(70, 120, 50, 810);   /* 与下面的两声一一对应 */
+      buzz(hb);
       for (let i = 0; i < times; i++) {
         const at = i * 1.05;
         tone({ freq: 58, type: 'sine', dur: 0.16, peak: 0.3, at });
@@ -162,14 +216,15 @@
       }
     },
     /* 耳语 */
-    whisper() {
-      noise({ dur: 0.9, peak: 0.07, filter: 'bandpass', freq: 1400, q: 0.8, sweep: 700 });
-      noise({ dur: 0.7, peak: 0.045, filter: 'bandpass', freq: 2100, q: 1.2, at: 0.15, sweep: 900 });
+    whisper(pan) {
+      if (typeof pan !== 'number') pan = side();   /* 默认从某一侧靠近耳边 */
+      noise({ dur: 0.9, peak: 0.07, filter: 'bandpass', freq: 1400, q: 0.8, sweep: 700, pan });
+      noise({ dur: 0.7, peak: 0.045, filter: 'bandpass', freq: 2100, q: 1.2, at: 0.15, sweep: 900, pan });
     },
     whispers() {
-      SFX.whisper();
-      setTimeout(SFX.whisper, 420);
-      setTimeout(SFX.whisper, 890);
+      SFX.whisper(-0.8);
+      setTimeout(() => SFX.whisper(0.7), 420);
+      setTimeout(() => SFX.whisper(-0.3), 890);
     },
     /* 走调八音盒（原创短句） */
     musicBox() {
@@ -187,7 +242,8 @@
     },
     /* 跳吓 */
     scream() {
-      if (!ctx) return;
+      if (!ctx || muted || document.hidden) return;
+      buzz([320, 60, 220, 60, 520]);
       const t0 = ctx.currentTime;
       [880, 1174, 1568].forEach((f, i) => {
         const o = ctx.createOscillator(), g = ctx.createGain(), bq = ctx.createBiquadFilter();
@@ -222,12 +278,21 @@
     mute(v) {
       muted = !!v;
       if (master) master.gain.value = muted ? 0 : 0.9;
+      if (!muted && droneWanted) SFX.droneOn();
+      if (muted && 'speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} }
     },
     isMuted() { return muted; }
   };
 
   window.SFX = SFX;
   window.audioUnlock = unlock;
+
+  /* 切到后台就把音频挂起，回来再继续 */
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else if (unlocked && !muted) ctx.resume().catch(() => {});
+  });
 
   /* 首次交互解锁 */
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>

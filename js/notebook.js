@@ -20,7 +20,7 @@ function viewNotebook() {
     </div>
 
     <div class="nbcover">
-      <img src="img/notebook.jpg" alt="">
+      <img src="${IMG('notebook')}" alt="" decoding="async">
       <div class="nbstamp">17 号<br>在座</div>
       <div class="nbseal">字迹用力很重 · 纸面反复折过</div>
     </div>

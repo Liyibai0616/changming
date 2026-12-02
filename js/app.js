@@ -15,11 +15,16 @@ const R = {
 
 function act() {
   S.acts++;
-  S.lastAct = Date.now();
   R.lastAct = Date.now();
   save();
 }
-function bump(ms) { R.lastAct = Date.now(); }
+function bump() { R.lastAct = Date.now(); }
+
+/* 系统开了「减少动态效果」的人：闪屏变淡、不抖屏（样式里另有对应规则） */
+const REDUCED = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+/* 相册：异化（lv2）之后换成另一组照片 */
+const galleryPics = () => (S.lv >= 2 ? PICS_BAD : DATA.store.pics);
 
 /* ---------------- 提示 ---------------- */
 let toastEl = null, toastT = null;
@@ -27,6 +32,7 @@ function toast(msg, ms) {
   if (!toastEl) {
     toastEl = document.createElement('div');
     toastEl.className = 'toast';
+    toastEl.setAttribute('role', 'status');
     document.body.appendChild(toastEl);
   }
   toastEl.textContent = msg;
@@ -36,28 +42,49 @@ function toast(msg, ms) {
 }
 
 /* ---------------- 弹窗 ---------------- */
+let modalReturnFocus = null;
 function openModal(html, opts) {
   const m = $('#modalMask'), box = $('#modal');
+  const sticky = !!(opts && opts.sticky);
+  if (!m.classList.contains('open')) modalReturnFocus = document.activeElement;
   box.innerHTML = html;
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.tabIndex = -1;
   m.classList.add('open');
-  if (!(opts && opts.sticky)) {
-    m.onclick = e => { if (e.target === m) closeModal(); };
-  } else {
-    m.onclick = null;
-  }
+  m.dataset.sticky = sticky ? '1' : '';
+  m.onclick = sticky ? null : (e => { if (e.target === m) closeModal(); });
+  /* 焦点落在弹窗本身（不落在输入框上，免得手机键盘无故弹出） */
+  try { box.focus({ preventScroll: true }); } catch (e) {}
   return box;
 }
 function closeModal() {
-  $('#modalMask').classList.remove('open');
+  const m = $('#modalMask');
+  const was = m.classList.contains('open');
+  m.classList.remove('open');
   $('#modal').innerHTML = '';
+  if (was && modalReturnFocus && document.contains(modalReturnFocus)) {
+    try { modalReturnFocus.focus({ preventScroll: true }); } catch (e) {}
+  }
+  modalReturnFocus = null;
 }
 function modalCloseBtn() { return '<button class="x" data-x="1">×</button>'; }
 
 document.addEventListener('click', e => {
   const x = e.target.closest('[data-x]');
   if (x) { closeModal(); return; }
+  if (e.target.closest('#modal a[href^="#/"]')) { closeModal(); return; }   /* 弹窗里的站内链接：先收起弹窗再跳转 */
   const t = e.target.closest('[data-close]');
   if (t) { closeModal(); return; }
+});
+document.addEventListener('keydown', e => {
+  const m = $('#modalMask');
+  if (e.key === 'Escape' && m.classList.contains('open') && !m.dataset.sticky) { closeModal(); return; }
+  /* 用 div 做的按钮，键盘也能按 */
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[role="button"]')) {
+    e.preventDefault();
+    e.target.click();
+  }
 });
 
 /* ---------------- 顶栏 / 底栏 ---------------- */
@@ -65,22 +92,35 @@ function topbarHTML() {
   const bad = S.lv >= 3;
   return `
     <div class="brandmini"><b>${bad ? '长明' : '长明自习室'}</b><span>${bad ? '永不打烊 · 永不空座' : '24H STUDY ROOM'}</span></div>
-    <div class="citybtn" data-city>${bad ? '你的身后' : CITY}</div>
+    <div class="citybtn" data-city role="button" tabindex="0" aria-label="选择城市">${bad ? '你的身后' : CITY}</div>
     <div class="searchbox"><span>${bad ? '你已经坐下了' : '搜索自习室 / 座位号'}</span></div>
-    <div class="tbico" data-mute>${SFX.isMuted() ? '🔇' : '🔊'}</div>`;
+    <div class="tbico" data-mute role="button" tabindex="0" aria-label="${SFX.isMuted() ? '开启声音' : '关闭声音'}">${SFX.isMuted() ? '🔇' : '🔊'}</div>`;
 }
 
+/* 顶栏每秒都会被刷新一次。以前是整块 innerHTML 重写，顶栏按钮上的点击事件
+   因此在页面打开 1 秒后就失效了。现在只在内容变化时才重写，点击改成事件委托。 */
+let _tbHTML = '', _sbTime = '';
 function updateChrome() {
-  const tb = $('#topbar');
-  tb.innerHTML = topbarHTML();
+  const html = topbarHTML();
+  if (html !== _tbHTML) { $('#topbar').innerHTML = html; _tbHTML = html; }
   const r = location.hash || '#/';
   $$('#tabbar a').forEach(a => {
     const href = a.getAttribute('href');
     a.classList.toggle('on', href === '#/' ? (r === '#/' || r === '' || r === '#') : r.startsWith(href));
   });
-  const t = new Date();
-  $('#sbTime').textContent = S.lv >= 3 ? '23:59' : hhmm(t);
+  const tm = S.lv >= 3 ? '23:59' : hhmm(new Date());
+  if (tm !== _sbTime) { $('#sbTime').textContent = tm; _sbTime = tm; }
   document.body.classList.toggle('bad', S.lv >= 3);
+}
+
+function openCityPicker() {
+  if (S.lv >= 3) return toast('你已经在里面了');
+  openModal(`${modalCloseBtn()}<h4>选择城市</h4>
+    <div class="opts">${['同城', '北京', '上海', '广州', '成都', '杭州'].map(c =>
+      `<button class="opt${c === CITY ? ' sel' : ''}" data-setcity="${c}">${c}</button>`).join('')}</div>`);
+  $$('#modal [data-setcity]').forEach(b => b.onclick = () => {
+    setCity(b.dataset.setcity); closeModal(); route();
+  });
 }
 
 /* ---------------- 首页 ---------------- */
@@ -116,7 +156,7 @@ function viewHome() {
 
     <div class="shop">
       <div class="cover">
-        <img id="gImg" src="img/${cover}.jpg" alt="自习室">
+        <img id="gImg" src="${IMG(cover)}" alt="自习室" role="button" tabindex="0" aria-label="自习室照片，点击切换" fetchpriority="high" decoding="async">
         <div class="badge">${bad ? '本店 24 小时营业' : '实拍 · ' + d.dist}</div>
         <div class="dots">${pics.map((p, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>
       </div>
@@ -157,7 +197,7 @@ function viewShop() {
   const d = DATA.store;
   const bad = S.lv >= 2;
   const dead = S.lv >= 3;
-  const pics = bad ? ['hall_night', 'desk', 'booth', 'corridor_b', 'hall_sitting'] : d.pics;
+  const pics = galleryPics();
   const cover = pics[R.photoIdx % pics.length];
 
   const rules = dead
@@ -166,8 +206,8 @@ function viewShop() {
 
   return `
     <div class="detail-cover">
-      <img id="gImg" src="img/${cover}.jpg" alt="">
-      <div class="back" data-back>‹</div>
+      <img id="gImg" src="${IMG(cover)}" alt="" role="button" tabindex="0" aria-label="自习室照片，点击切换" decoding="async">
+      <div class="back" data-back role="button" tabindex="0" aria-label="返回">‹</div>
       <div class="cnt">${R.photoIdx + 1} / ${pics.length}</div>
     </div>
 
@@ -210,7 +250,7 @@ function viewShop() {
     <div class="sec">
       <h3>环境照片<em>实拍 ${pics.length} 张 · 点击切换</em></h3>
       <div class="picstrip">
-        ${pics.map((p, i) => `<img src="img/${p}.jpg" data-pic="${i}" alt="">`).join('')}
+        ${pics.map((p, i) => `<img src="${THUMB(p)}" data-pic="${i}" alt="环境照片 ${i + 1}" role="button" tabindex="0" decoding="async">`).join('')}
       </div>
       <div class="in" style="padding-top:0;font-size:12px;color:var(--ink3)">
         ${bad ? '提示：照片里的自习者，请您自己数。' : '照片由店员于营业时间内拍摄。'}
@@ -240,7 +280,7 @@ function viewShop() {
     <div class="sec">
       <h3>寻人启事<em>张贴于本店门口</em></h3>
       <div class="missing">
-        <img src="img/missing.jpg" alt="">
+        <img src="${THUMB('missing')}" alt="寻人启事照片" loading="lazy" decoding="async">
         <div class="t">
           <b>${DATA.lost.name} · ${DATA.lost.age} 岁 · 失联 ${DATA.lost.date}</b>
           ${DATA.lost.text}
@@ -272,7 +312,7 @@ function renderReviews(bad) {
   if (bad) {
     html += `
     <div class="rev">
-      <div class="top"><div class="av"><img src="img/missing.jpg" alt=""></div><span class="nm">陈默</span><span class="stars">★★★★★</span><span class="date">2025-12-25</span></div>
+      <div class="top"><div class="av"><img src="${THUMB('missing')}" alt="" loading="lazy" decoding="async"></div><span class="nm">陈默</span><span class="stars">★★★★★</span><span class="date">2025-12-25</span></div>
       <p>我起来了。位子给你。灯别关。</p>
     </div>`;
     if (S.from) {
@@ -348,7 +388,7 @@ function viewCctv() {
     </div>
     <div class="cctvwrap">
       <div class="cctv">
-        <img src="img/${c.img}.jpg" alt="">
+        <img src="${IMG(c.img)}" alt="${c.name} 监控画面" decoding="async">
         <div class="scan"></div>
         <div class="live"><i></i>LIVE</div>
         <div class="stamp">${dead ? '2025-12-24 23:59:59' : c.stamp}</div>
@@ -435,7 +475,7 @@ function viewChat() {
   const dead = S.lv >= 3;
   return `
     <div class="hero" style="padding-top:6px;display:flex;align-items:center;gap:8px">
-      <div class="back" data-back style="position:static;background:#f1f0ec;color:var(--ink);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center">‹</div>
+      <div class="back" data-back role="button" tabindex="0" aria-label="返回" style="position:static;background:#f1f0ec;color:var(--ink);width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center">‹</div>
       <div><h1 style="font-size:17px;margin:0">长明自习室 · 客服</h1>
       <p style="font-size:11.5px">${dead ? '沈玉兰 · 正在输入…' : '沈阿姨 · 通常几分钟内回复'}</p></div>
     </div>
@@ -443,7 +483,7 @@ function viewChat() {
       <div class="chat-hd"><span class="dot"></span>${dead ? '沈玉兰（1971 — 2025）' : '在线客服'}<span style="margin-left:auto;font-size:11px;color:var(--ink3);font-weight:400">${dead ? '最后在线：23:59' : '09:00 - 22:00'}</span></div>
       <div class="chat-bd" id="chatBd"></div>
       <div class="chat-ft">
-        <input id="chatIn" placeholder="${dead ? '她已经知道你要说什么了' : '输入问题…'}" maxlength="60">
+        <input id="chatIn" placeholder="${dead ? '她已经知道你要说什么了' : '输入问题…'}" maxlength="60" autocomplete="off" enterkeyhint="send" aria-label="给客服留言">
         <button id="chatSend">发送</button>
       </div>
     </div>
@@ -477,15 +517,19 @@ function bindChat() {
     S.chat++;
     save();
     setTimeout(() => {
-      const next = DATA.chatLines[Math.min(S.chat, DATA.chatLines.length) - 1];
-      const line = next && next.who === 'bot' ? next.t : pick([
+      /* 第 N 次发言 → 客服按剧本回第 N 句；剧本说完后随机补一句。
+         （以前是拿“用户+客服交替”的整张台词表按下标取，奇数次发言会落在用户台词上，
+           只能退回随机句，剧本被打乱，「他还坐着」也出现得比线索早。） */
+      const n = S.chat;
+      const line = n <= BOT_SCRIPT.length ? BOT_SCRIPT[n - 1] : pick([
         '你今天也来得很晚。',
         '17 号一直给你留着。',
         '灯别关，好吗。',
         '你身后那个位子，本来是空的。'
       ]);
       chatPush('bot', line);
-      if (S.chat >= 4) { addClue('chat'); SFX.whisper(); }
+      /* 「他还坐着。」是剧本第 5 句，听到之后才算拿到线索 */
+      if (n >= 5) { addClue('chat'); SFX.whisper(); }
       if (S.chat >= 6 && S.lv >= 2) {
         chatPush('bot', '你已经在店里了。不用再问了。');
         SFX.heartbeat(2);
@@ -494,8 +538,10 @@ function bindChat() {
     }, 700 + Math.random() * 700);
   };
   btn.onclick = send;
-  inp.onkeydown = e => { if (e.key === 'Enter') send(); };
+  /* 中文输入法里按回车是“确认拼音候选”，不是发送 */
+  inp.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) send(); };
 }
+const BOT_SCRIPT = DATA.chatLines.filter(x => x.who === 'bot').map(x => x.t);
 
 /* ---------------- 预约流程 ---------------- */
 const BOOK_Q = [
@@ -534,11 +580,11 @@ function startBooking() {
 function finishBook(answers) {
   S.booked = true;
   S.seat = '17';
-  const nameIn = `<input class="name" id="bkName" placeholder="怎么称呼你？（用于门禁）" maxlength="8" value="${esc(S.name)}">`;
+  const nameIn = `<input class="name" id="bkName" placeholder="怎么称呼你？（用于门禁）" maxlength="8" autocomplete="off" aria-label="称呼" value="${esc(S.name)}">`;
   if (answers[3] !== 0 || answers[1] === 1) {
     openModal(`
       ${modalCloseBtn()}
-      <h4>约会已提交</h4>
+      <h4>预约已提交</h4>
       <p>你的回答已收到。系统显示：<b>你身后的那个座位，也已经预订了。</b></p>
       <p style="font-size:12px;color:var(--ink3)">预约号 CM-0417 · B 区 17 号 · 今晚 23:00 生效</p>
       <div class="mbtns"><button class="mbtn primary" data-close>知道了</button></div>
@@ -554,7 +600,7 @@ function finishBook(answers) {
     </div>
     <p>沈阿姨今晚 <b>23:00</b> 准时巡场。届时请<b>不要离开座位</b>，也<b>不要关灯</b>。</p>
     <div class="mbtns"><button class="mbtn primary" id="bkOk">我记住了</button></div>
-  `);
+  `, { sticky: true });
   $('#bkOk').onclick = () => {
     S.name = cleanName($('#bkName').value) || S.name;
     save(); closeModal(); SFX.ding();
@@ -593,7 +639,10 @@ function showClues() {
         </div>`;
       }).join('')}
     </div>
-    <p style="font-size:11px;color:var(--ink3);margin-top:14px">收集到 2 条线索后，店铺信息会发生变化。</p>
+    <p style="font-size:11px;color:var(--ink3);margin-top:14px">${
+      allClues() ? '线索已集齐。结局时，请再看一遍协议。'
+      : S.lv < 2 ? '收集到 2 条线索后，店铺信息会发生变化。'
+      : `还有 ${keys.length - S.clues.length} 条线索没有找到。`}</p>
     ${S.clues.includes('notebook') ? `<p style="font-size:11.5px;color:var(--ink2);margin-top:6px">笔记本第 10 页的字迹不是陈默的。<a href="#/notebook" data-nb style="color:var(--brand)">再去翻一遍 ›</a></p>` : ''}
   `);
 }
@@ -638,18 +687,8 @@ function route() {
 }
 
 function bindRoute(h) {
-  /* 顶栏 */
-  const ct = $('[data-city]');
-  if (ct) ct.onclick = () => {
-    if (S.lv >= 3) return toast('你已经在里面了');
-    openModal(`${modalCloseBtn()}<h4>选择城市</h4>
-      <div class="opts">${['同城', '北京', '上海', '广州', '成都', '杭州'].map(c =>
-        `<button class="opt${c === CITY ? ' sel' : ''}" data-setcity="${c}">${c}</button>`).join('')}</div>`);
-    $$('#modal [data-setcity]').forEach(b => b.onclick = () => {
-      setCity(b.dataset.setcity); closeModal(); route();
-    });
-  };
-  $$('[data-mute]').forEach(el => el.onclick = toggleMute);
+  /* 顶栏的城市 / 静音按钮在 boot() 里用事件委托绑定；这里只管页面内容里的静音项 */
+  $$('#view [data-mute]').forEach(el => el.onclick = toggleMute);
 
   const back = $('[data-back]');
   if (back) back.onclick = () => history.length > 1 ? history.back() : (location.hash = '#/');
@@ -657,10 +696,11 @@ function bindRoute(h) {
   /* 首页/详情 图片点击机关 */
   const gi = $('#gImg');
   if (gi) gi.onclick = () => {
-    const pics = S.lv >= 2 ? ['hall_night', 'desk', 'booth', 'corridor_b', 'hall_sitting'] : DATA.store.pics;
+    const pics = galleryPics();
     R.photoIdx = (R.photoIdx + 1) % pics.length;
     R.photoClicks++;
-    gi.src = `img/${pics[R.photoIdx]}.jpg`;
+    gi.src = IMG(pics[R.photoIdx]);
+    preload(pics[(R.photoIdx + 1) % pics.length]);   /* 下一张提前解码，连点不卡 */
     act(); SFX.tap();
     if (R.photoClicks === 2) toast('……这张照片里，是不是多了一个人？');
     if (R.photoClicks >= 3) {
@@ -676,13 +716,32 @@ function bindRoute(h) {
   };
 
   $$('[data-pic]').forEach(im => im.onclick = () => {
-    const pics = S.lv >= 2 ? ['hall_night', 'desk', 'booth', 'corridor_b', 'hall_sitting'] : DATA.store.pics;
+    const pics = galleryPics();
     R.photoIdx = +im.dataset.pic;
     const g = $('#gImg');
-    if (g) g.src = `img/${pics[R.photoIdx]}.jpg`;
+    if (g) g.src = IMG(pics[R.photoIdx]);
     act(); SFX.tap();
     if (R.photoIdx >= 3) { if (addClue('photo')) toast('获得线索：照片'); checkLv(); }
   });
+
+  /* 寻人启事：点一下，或者在屏幕里停留片刻（认真看过了）就算拿到线索。
+     （这条线索此前没有任何地方会授予，所以“集齐 8 条”本来是不可能的） */
+  if (R.io) { R.io.disconnect(); R.io = null; }
+  const lost = $('.missing');
+  if (lost) {
+    const got = () => {
+      if (addClue('missing')) { toast('获得线索：寻人启事'); SFX.whisper(); checkLv(); }
+    };
+    lost.onclick = got;
+    if ('IntersectionObserver' in window) {
+      let t = 0;
+      R.io = new IntersectionObserver(es => es.forEach(e => {
+        clearTimeout(t);
+        if (e.isIntersecting && e.intersectionRatio >= 0.6) t = setTimeout(got, 1400);
+      }), { threshold: [0, 0.6, 1] });
+      R.io.observe(lost);
+    }
+  }
 
   /* 展开评价 */
   const mr = $('#moreRev');
@@ -744,6 +803,7 @@ function bindRoute(h) {
     }
   });
 
+  if (h === '#/cctv') preload(DATA.cctv.map(c => c.img));
   if (h === '#/chat') bindChat();
   if (h === '#/notebook') bindNotebook();
   if (h === '#/day2') bindDay2();
@@ -760,6 +820,7 @@ function bindRoute(h) {
 function toggleMute() {
   const m = !SFX.isMuted();
   SFX.mute(m);
+  S.muted = m;
   save();
   toast(m ? '已静音' : '声音已开启');
   if (!m) SFX.tap();
@@ -787,12 +848,14 @@ function applyLv() {
     startMarquee();
   }
   if (lv === 2) {
+    preload(['hall_night', 'hall_sitting', 'corridor_b', 'booth']);
     SFX.lampOff();
     setTimeout(() => SFX.droneOn(), 300);
     addClue('rule');
     toast('店铺信息已更新：余 1 座');
   }
   if (lv === 3) {
+    preload(VR_IMAGES);   /* 进入实景 / 跳吓要用的图，提前就位 */
     SFX.staticBurst(0.9);
     setTimeout(() => { SFX.whisper(); SFX.droneOn(); }, 900);
     if (floatEl) { floatEl.remove(); floatEl = null; }
@@ -811,12 +874,19 @@ function applyLv() {
   updateChrome();
 }
 
+/* 续章「第二天」是整个故事已经讲完之后的页面。走完结局后游戏会回到 lv0 重新计时，
+   以前人停在续章里，15 秒会弹出捡漏卡，80 秒左右整个页面就切成异化模式，把续章打断。
+   现在待在续章里时，停留时间和点击都不计入下一轮；离开之后才继续。 */
+const inEpilogue = () => currentRoute === '#/day2';
+
 function checkLv() {
+  if (inEpilogue()) return;
   const dwell = (Date.now() - S.start) / 1000;
   if (S.lv === 0) {
     if (S.acts >= 2 || dwell > 15) setLv(1);
   } else if (S.lv === 1) {
-    if (currentRoute === '#/shop' || location.hash === '#/shop') setLv(2);
+    /* 线索面板里写着“收集到 2 条线索后，店铺信息会发生变化”——以前这句话没有对应的逻辑，现在有了 */
+    if (currentRoute === '#/shop' || location.hash === '#/shop' || S.clues.length >= 2) setLv(2);
     else if (dwell > 45) setLv(2);
   } else if (S.lv === 2) {
     if (S.booked || S.chat >= 4 || dwell > 80 || (S.acts - S.actsAt) >= 12) setLv(3);
@@ -824,7 +894,11 @@ function checkLv() {
 }
 
 /* 全局定时检查 */
+let _tickAt = Date.now();
 setInterval(() => {
+  const now = Date.now(), dt = now - _tickAt;
+  _tickAt = now;
+  if (inEpilogue()) S.start += dt;   /* 在续章里度过的时间，从“停留时间”里扣掉 */
   checkLv();
   updateChrome();
 }, 1000);
@@ -832,7 +906,7 @@ setInterval(() => {
 /* ------------- lv1 浮动卡 & 跑马灯 ------------- */
 let floatEl = null;
 function showFloatCard() {
-  if (floatEl) return;
+  if (floatEl || currentRoute === '#/day2' || currentRoute === '#/notebook') return;
   floatEl = document.createElement('div');
   floatEl.className = 'floatcard';
   floatEl.innerHTML = `
@@ -850,16 +924,22 @@ function startMarquee() {}
 const CORRUPT_ATTR = '.glitch';
 let corruptTimer = null;
 
+/* 以前是直接改 el.textContent：带 <em>/<span> 的元素被拍平成纯文字，
+   恢复时也只恢复文字，页面结构就永久坏了；同一处连续被选中两次，
+   还会把“被篡改后的文字”当成原文存下来。现在只替换元素自己的文字节点。 */
+const corrupting = new WeakSet();
 function corruptText() {
-  if (S.lv < 3 || S.lv >= 4) return;
-  const targets = $$('#view h1, #view h2, #view h3, #view p, #view .meta, #view .rhs, .tabbar span, .brandmini b');
+  if (S.lv < 3 || S.lv >= 5) return;
+  const targets = $$('#view h1, #view h2, #view h3, #view p, #view .meta span, #view .rhs, .tabbar span, .brandmini b');
   if (!targets.length) return;
   const el = pick(targets);
-  if (!el || !el.textContent || el.textContent.length > 40) return;
-  const orig = el.textContent;
-  el.textContent = pick(DATA.corrupt);
-  el.style.transition = 'opacity .3s';
-  setTimeout(() => { el.textContent = orig; }, 900 + Math.random() * 900);
+  const tn = el && Array.from(el.childNodes).find(n => n.nodeType === 3 && n.nodeValue.trim());
+  if (!tn || corrupting.has(tn)) return;
+  const orig = tn.nodeValue;
+  if (orig.length > 40) return;
+  corrupting.add(tn);
+  tn.nodeValue = pick(DATA.corrupt);
+  setTimeout(() => { tn.nodeValue = orig; corrupting.delete(tn); }, 900 + Math.random() * 900);
 }
 
 function randomClick() {
@@ -888,6 +968,8 @@ function startCorruption() {
           <div class="mbtns"><button class="mbtn primary" data-close>我知道了</button></div>`);
       }
     }
+    /* 偶尔，身后传来翻书声（入座须知第 5 条）。极少触发，且只在耳机/外放里听得到方位 */
+    else if (r < 0.305 && !document.hidden) SFX.pageTurn();
   }, 1400);
   document.title = pick(DATA.titleBad);
   document.addEventListener('visibilitychange', () => {
@@ -902,6 +984,8 @@ let lurkTimer = null;
 function startLurk() {
   if (lurkTimer) return;
   const el = $('#lurker');
+  const li = el.querySelector('img');
+  if (li && !li.getAttribute('src')) li.src = IMG('corridor_b');
   lurkTimer = setInterval(() => {
     if (S.lv < 3 || S.lv >= 5) return;
     if (Date.now() - R.lastAct > 7000 && Math.random() < 0.4) {
@@ -948,9 +1032,12 @@ function forceVR() {
 }
 
 /* ------------- 屏幕特效 ------------- */
+let flashT = 0;
 function flashScreen(v, color) {
   const fx = $('#fx');
   const f = fx.querySelector('.flash');
+  if (REDUCED) v *= 0.35;
+  clearTimeout(flashT);
   f.style.background = color || '#fff';
   fx.style.display = 'block';
   f.style.transition = 'none';
@@ -958,8 +1045,20 @@ function flashScreen(v, color) {
   requestAnimationFrame(() => {
     f.style.transition = 'opacity .5s';
     f.style.opacity = 0;
-    setTimeout(() => { fx.style.display = 'none'; }, 560);
+    flashT = setTimeout(() => { fx.style.display = 'none'; }, 560);
   });
+}
+
+/* 刷新页面后接着玩：异化阶段要把氛围系统重新跑起来；
+   停在结局时刷新，回到结局页（以前会卡在“半异化”的首页里出不去） */
+function resumeSession() {
+  if (S.lv >= 5) { showEnding(); return; }
+  if (S.lv >= 3) {
+    preload(VR_IMAGES);
+    startCorruption();
+    startLurk();
+    startIdleWatch();
+  }
 }
 
 /* ------------- 启动 ------------- */
@@ -978,8 +1077,18 @@ function boot() {
     history.replaceState(null, '', location.pathname + location.search);
   }
 
+  /* 隔了很久再回来，别拿上次的停留时间算：否则一打开就被瞬间推到后面的阶段 */
+  if (S.lv < 3) { S.start = Date.now(); save(); }
+
+  /* 顶栏会被反复重绘，所以用事件委托 */
+  $('#topbar').addEventListener('click', e => {
+    if (e.target.closest('[data-mute]')) return toggleMute();
+    if (e.target.closest('[data-city]')) return openCityPicker();
+  });
+
   R.lastAct = Date.now();
   route();
+  resumeSession();
 
   window.addEventListener('hashchange', () => {
     R.lastAct = Date.now();
@@ -997,13 +1106,13 @@ function boot() {
     const now = Date.now();
     if (now - lastActClick < 400) return;
     lastActClick = now;
-    if (S.lv < 3) { act(); checkLv(); }
+    if (S.lv < 3 && !inEpilogue()) { act(); checkLv(); }
   }, true);
 
   setTimeout(checkLv, 1500);
 
   /* lv0 → 1 停留计时 */
-  setInterval(() => { if (S.lv === 0 && (Date.now() - S.start) > 15000) setLv(1); }, 3000);
+  setInterval(() => { if (S.lv === 0 && !inEpilogue() && (Date.now() - S.start) > 15000) setLv(1); }, 3000);
 }
 
 window.addEventListener('DOMContentLoaded', boot);
